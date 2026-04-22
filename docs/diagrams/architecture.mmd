@@ -1,0 +1,33 @@
+flowchart TB
+    UI[Web Dashboard<br/>3-level drill-down<br/>inject · approve · inspect]
+    API[REST API<br/>FastAPI]
+    SIM[Active simulator<br/>45 links / 2s tick<br/>injection queue]
+    DB[(SQLite<br/>time-series + incidents)]
+    RULE[Rule detector<br/>thresholds]
+    ML[ML detector<br/>RandomForest]
+    DEDUPE[Dedupe +<br/>cooldown]
+    AGENT[LLM agent<br/>tool-using]
+    RAG[(Incident KB<br/>TF-IDF)]
+    ACT[Actuators<br/>mocked]
+    GATE{Human<br/>approval}
+    EXEC[Execute<br/>log line]
+    PENDING[Pending queue]
+    ORCH[Orchestrator<br/>tick every 10s]
+
+    UI --> API
+    API --> SIM
+    API --> DB
+    SIM --> DB
+    DB --> RULE
+    DB --> ML
+    RULE --> DEDUPE
+    ML --> DEDUPE
+    DEDUPE --> AGENT
+    RAG -.retrieves.-> AGENT
+    AGENT -.tool calls.-> DB
+    AGENT --> ACT
+    ACT --> GATE
+    GATE -->|auto| EXEC
+    GATE -.pending.-> PENDING
+    ORCH -.drives.-> DEDUPE
+    ORCH -.drives.-> AGENT

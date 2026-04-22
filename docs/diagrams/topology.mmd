@@ -1,0 +1,48 @@
+flowchart TB
+    T1[transit-att]
+    T2[transit-tata]
+
+    subgraph DC1[dc-east]
+        direction TB
+        E1A[edge1]
+        E1B[edge2]
+        S1A[spine1]
+        S1B[spine2]
+        L1A[leaf1]
+        L1B[leaf2]
+        L1C[leaf3]
+        L1D[leaf4]
+        E1A --- S1A
+        E1A --- S1B
+        E1B --- S1A
+        E1B --- S1B
+        S1A --- L1A
+        S1A --- L1B
+        S1A --- L1C
+        S1A --- L1D
+        S1B --- L1A
+        S1B --- L1B
+        S1B --- L1C
+        S1B --- L1D
+    end
+
+    subgraph DC2[dc-west]
+        E2A[edge1]
+        E2B[edge2]
+    end
+
+    subgraph DC3[dc-eu]
+        E3A[edge1]
+        E3B[edge2]
+    end
+
+    T1 --- E1A
+    T1 --- E2A
+    T1 --- E3A
+    T2 --- E1B
+    T2 --- E2B
+    T2 --- E3B
+
+    DC1 <-.WAN.-> DC2
+    DC2 <-.WAN.-> DC3
+    DC3 <-.WAN.-> DC1

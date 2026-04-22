@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: netops-ai
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn src.api:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      # To enable real Claude instead of the rule-based fallback, add
+      # ANTHROPIC_API_KEY as a secret in the Render dashboard (don't
+      # commit it). With sync: false, Render will prompt you for the
+      # value on first deploy and never sync it from the blueprint.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+    healthCheckPath: /api/status
+    autoDeploy: true

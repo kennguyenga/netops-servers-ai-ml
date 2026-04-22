@@ -1,0 +1,46 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as Dashboard
+    participant API as FastAPI
+    participant SIM as Sim
+    participant ORCH as Orchestrator
+    participant DET as Detectors
+    participant AGENT as Agent
+    participant RAG as RAG
+    participant ACT as Actuators
+    participant DB as SQLite
+
+    User->>UI: click Inject
+    UI->>API: POST /api/inject
+    API->>SIM: inject
+    API-->>UI: 200 OK
+
+    loop every 2s
+        SIM->>DB: 45 samples
+    end
+
+    loop every 10s
+        ORCH->>DB: read window
+        ORCH->>DET: detect
+        DET-->>ORCH: detections
+        ORCH->>AGENT: diagnose
+        AGENT->>ORCH: get_neighbor_state
+        ORCH->>DB: latest per sibling
+        DB-->>AGENT: sibling states
+        AGENT->>RAG: query_incident_history
+        RAG-->>AGENT: top-k incidents
+        AGENT-->>ORCH: diagnosis JSON
+        ORCH->>DB: save incident
+        ORCH->>ACT: execute read-only
+    end
+
+    loop every 2.5s
+        UI->>API: poll
+        API->>DB: SELECT
+        DB-->>UI: JSON
+    end
+
+    User->>UI: approve pending
+    UI->>API: POST /approve
+    API->>ACT: execute

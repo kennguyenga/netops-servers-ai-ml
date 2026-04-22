@@ -1,0 +1,21 @@
+# Runtime data — regenerated at boot
+data/netops.db
+data/netops.db-journal
+data/netops.db-shm
+data/netops.db-wal
+data/classifier.pkl
+data/incidents.pkl
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

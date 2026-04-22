@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+scikit-learn>=1.4,<2
+fastapi>=0.110,<1
+uvicorn[standard]>=0.27,<1
+anthropic>=0.34,<1  # optional — only used if ANTHROPIC_API_KEY is set

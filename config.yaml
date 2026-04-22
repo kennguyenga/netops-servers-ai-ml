@@ -1,0 +1,31 @@
+# NetOps-AI configuration
+
+topology:
+  spines: [spine1, spine2]
+  leaves: [leaf1, leaf2, leaf3, leaf4]
+  link_capacity_gbps: 100
+
+simulator:
+  interval_seconds: 10
+  default_duration_minutes: 120
+
+detection:
+  window_seconds: 60
+  tick_seconds: 30              # how often to run detection
+  ml_confidence_threshold: 0.55
+
+llm:
+  model: claude-opus-4-5
+  max_iterations: 6             # agent tool-use budget
+  max_tokens: 2000
+
+actuators:
+  # Auto-approve these safe actions without human review
+  auto_approve:
+    - investigate
+  # All other actions require human approval via the UI / API
+
+paths:
+  db: data/netops.db
+  classifier: data/classifier.pkl
+  incidents: data/incidents.pkl

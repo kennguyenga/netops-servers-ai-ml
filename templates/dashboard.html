@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NetOps-AI — Multi-site</title>
+<style>
+  :root {
+    --bg: #0f1419; --surface: #1a1f26; --surface-2: #232932;
+    --surface-3: #2d343d; --border: #2d343d;
+    --text: #e4e7eb; --text-dim: #8a929c;
+    --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444;
+    --info: #60a5fa; --accent: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: 0.02em; }
+  h1 .tag { color: var(--text-dim); font-weight: 400; margin-left: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .status-bar { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; }
+  .stat { display: flex; gap: 6px; align-items: baseline; }
+  .stat-label { color: var(--text-dim); text-transform: uppercase; font-size: 10px; letter-spacing: 0.08em; }
+  .stat-val { font-weight: 500; }
+  .stat-val.ok { color: var(--ok); }
+  .stat-val.bad { color: var(--bad); }
+  .stat-val.warn { color: var(--warn); }
+
+  .control { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .control label { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
+  select, input[type=number], input[type=range] { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+  input[type=range] { padding: 0; height: 24px; vertical-align: middle; }
+  .sev-display { display: inline-block; width: 32px; text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-dim); }
+  button { background: var(--info); color: #000; border: none; border-radius: 4px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; text-transform: uppercase; letter-spacing: 0.05em; }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: var(--surface-3); color: var(--text); }
+  button.danger { background: var(--bad); color: #fff; }
+  .inj-list { padding: 8px 20px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; min-height: 34px; align-items: center; }
+  .inj-list:empty::before { content: "No active injections"; color: var(--text-dim); font-style: italic; }
+  .inj-chip { background: rgba(239,68,68,0.15); color: var(--bad); padding: 3px 8px; border-radius: 12px; display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+  .inj-chip .x { cursor: pointer; opacity: 0.6; font-weight: 700; }
+
+  /* Breadcrumb */
+  .breadcrumb { padding: 10px 20px; background: var(--surface-2); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .crumb { color: var(--info); cursor: pointer; }
+  .crumb:hover { text-decoration: underline; }
+  .crumb.current { color: var(--text); cursor: default; }
+  .crumb-sep { color: var(--text-dim); }
+
+  main { max-width: 1500px; margin: 0 auto; padding: 16px 20px; display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  section h2 { font-size: 11px; font-weight: 600; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); display: flex; justify-content: space-between; align-items: center; }
+  section h2 .hint { color: var(--text-dim); text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
+
+  /* Topology SVG */
+  .topo-wrap { padding: 12px 16px 16px; }
+  .topo-svg { width: 100%; height: auto; display: block; }
+  .topo-svg .node { cursor: pointer; }
+  .topo-svg .node rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; transition: stroke 0.15s, stroke-width 0.15s; }
+  .topo-svg .node:hover rect { stroke: var(--info); stroke-width: 1.5; }
+  .topo-svg .node.selected rect { stroke: var(--info); stroke-width: 2; }
+  .topo-svg .node.anomaly rect { stroke: var(--warn); stroke-width: 1.5; }
+  .topo-svg .node.down rect { stroke: var(--bad); stroke-width: 1.5; }
+  .topo-svg .node.ddos rect { stroke: var(--bad); stroke-width: 2; }
+  .topo-svg .node text { fill: var(--text); font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+  .topo-svg .node text.sub { font-size: 10px; font-weight: 400; fill: var(--text-dim); }
+  .topo-svg .node text.badge { font-size: 10px; font-weight: 600; }
+  .topo-svg .node text.badge.ok { fill: var(--ok); }
+  .topo-svg .node text.badge.warn { fill: var(--warn); }
+  .topo-svg .node text.badge.bad { fill: var(--bad); }
+
+  .topo-svg .link { stroke: var(--ok); stroke-linecap: round; cursor: pointer; transition: stroke-width 0.15s; fill: none; }
+  .topo-svg .link:hover { stroke-width: 6 !important; }
+  .topo-svg .link.selected { filter: drop-shadow(0 0 4px var(--info)); }
+  .topo-svg .link.anomaly { stroke: var(--warn); }
+  .topo-svg .link.down { stroke: var(--bad); stroke-dasharray: 6 4; }
+  .topo-svg .link.ddos { stroke: var(--bad); }
+  @keyframes flow { to { stroke-dashoffset: -40; } }
+  .topo-svg .link.flowing { stroke-dasharray: 8 4; animation: flow 1.2s linear infinite; }
+  .topo-svg .link-label { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--text-dim); pointer-events: none; text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 3; }
+  .topo-svg .link-label.warn { fill: var(--warn); font-weight: 600; }
+  .topo-svg .link-label.bad { fill: var(--bad); font-weight: 600; }
+
+  /* Transit peer style (cloud) */
+  .topo-svg .transit rect { fill: var(--surface-3); stroke-dasharray: 3 2; }
+
+  .topo-legend { display: flex; gap: 14px; padding: 8px 16px 2px; font-size: 11px; color: var(--text-dim); flex-wrap: wrap; }
+  .topo-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .topo-legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; }
+
+  /* Drill-down button */
+  .drill-btn { background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px; font-size: 11px; cursor: pointer; font-family: inherit; text-transform: uppercase; letter-spacing: 0.05em; }
+  .drill-btn:hover { background: var(--info); color: #000; border-color: var(--info); }
+
+  /* Side detail panel */
+  .side-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0; overflow: hidden; }
+  .side-panel h3 { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); font-weight: 600; }
+  .side-panel .content { padding: 12px 14px; font-size: 12px; }
+  .side-panel dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
+  .side-panel dt { color: var(--text-dim); font-size: 11px; }
+  .side-panel dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Telemetry */
+  .metric-grid { padding: 12px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+  .metric .mhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .metric .mname { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+  .metric .mval { font-size: 14px; font-weight: 500; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .metric .spark { width: 100%; height: 30px; display: block; }
+
+  /* Incidents */
+  .incidents { max-height: 480px; overflow-y: auto; }
+  .incident { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .incident:last-child { border-bottom: none; }
+  .incident .head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .pill { display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 5px; }
+  .pill.ddos_syn, .pill.ddos_amp, .pill.link_down, .pill.transit_blackhole { background: rgba(239,68,68,.15); color: var(--bad); }
+  .pill.silent_loss, .pill.congestion, .pill.bgp_flap, .pill.wan_latency, .pill.policer_drop, .pill.asymmetric_routing { background: rgba(251,191,36,.15); color: var(--warn); }
+  .pill.microburst { background: rgba(96,165,250,.15); color: var(--info); }
+  .incident .meta { color: var(--text-dim); font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .incident .cause { margin: 4px 0 3px; font-weight: 500; font-size: 12px; }
+  .incident ul { margin: 3px 0 5px; padding-left: 14px; color: var(--text-dim); font-size: 11px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .action { font-size: 10px; padding: 2px 7px; border-radius: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; border: none; }
+  .action.executed { background: rgba(74,222,128,.15); color: var(--ok); }
+  .action.pending_approval { background: rgba(251,191,36,.15); color: var(--warn); cursor: pointer; }
+  .rag-tags { margin-top: 4px; }
+  .rag-tag { font-size: 9px; background: var(--surface-2); color: var(--accent); padding: 1px 5px; border-radius: 2px; margin-right: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .resolved { opacity: 0.55; }
+  .empty { padding: 24px; text-align: center; color: var(--text-dim); font-style: italic; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>NetOps-AI <span class="tag">multi-site</span></h1>
+  <div class="status-bar" id="status-bar"><span class="stat-val">loading...</span></div>
+</header>
+
+<div class="control">
+  <label>Anomaly</label><select id="anomaly-select"></select>
+  <label>Target link</label><select id="link-select" style="min-width:220px"></select>
+  <label>Severity</label>
+  <input type="range" id="severity" min="0.1" max="1.0" step="0.05" value="0.8" style="width:100px">
+  <span class="sev-display" id="severity-val">0.80</span>
+  <label>Duration</label>
+  <input type="number" id="duration" value="120" min="10" max="3600" step="10" style="width:70px">
+  <span style="font-size:11px;color:var(--text-dim)">s</span>
+  <button id="inject-btn">Inject</button>
+  <button id="pause-btn" class="secondary">Pause</button>
+  <button id="clear-btn" class="danger">Clear all</button>
+</div>
+<div class="inj-list" id="inj-list"></div>
+
+<div class="breadcrumb" id="breadcrumb">
+  <span class="crumb current" onclick="goLevel('global')">Global</span>
+</div>
+
+<main>
+  <section>
+    <h2 id="topo-title">Topology <span class="hint" id="topo-hint">click a site to drill in</span></h2>
+    <div class="topo-legend" id="topo-legend">
+      <span><i style="background:var(--ok)"></i>healthy</span>
+      <span><i style="background:var(--warn)"></i>anomaly</span>
+      <span><i style="background:var(--bad)"></i>ddos / blackhole</span>
+      <span><i style="background:var(--bad);background-image:repeating-linear-gradient(90deg,var(--bad) 0 3px,transparent 3px 6px)"></i>down</span>
+    </div>
+    <div class="topo-wrap">
+      <svg class="topo-svg" id="topo" viewBox="0 0 700 400" preserveAspectRatio="xMidYMid meet" role="img">
+        <title>Network topology</title>
+      </svg>
+    </div>
+
+    <div style="padding:0 16px 12px">
+      <div class="side-panel" id="detail-panel" style="display:none">
+        <h3 id="detail-title">Details</h3>
+        <div class="content" id="detail-content"></div>
+      </div>
+    </div>
+
+    <h2 style="border-top:1px solid var(--border)">
+      Telemetry
+      <select id="telemetry-link-select" style="min-width:220px;font-size:11px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);padding:3px 6px;border-radius:3px"></select>
+    </h2>
+    <div class="metric-grid" id="metric-grid"></div>
+  </section>
+
+  <section>
+    <h2>Incidents <span id="incident-count" class="hint"></span></h2>
+    <div class="incidents" id="incidents"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let view = { level: 'global', site: null, leaf: null };   // 'global' | 'site' | 'fabric' | 'rack'
+let topoData = { anomalies: [], links: [] };
+let selectedLink = null;
+let selectedNode = null;
+
+async function fetchJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${url} ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtNum = (v, p=0) => {
+  if (v == null) return '\u2014';
+  if (Math.abs(v) >= 1e9) return (v/1e9).toFixed(1)+'G';
+  if (Math.abs(v) >= 1e6) return (v/1e6).toFixed(1)+'M';
+  if (Math.abs(v) >= 1e3) return (v/1e3).toFixed(1)+'k';
+  return Number(v).toFixed(p);
+};
+
+function sparkline(values, color) {
+  const w=240, h=30, pad=2;
+  if (!values.length) return `<svg class="spark" viewBox="0 0 ${w} ${h}"></svg>`;
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = max - min || 1;
+  const step = (w - 2*pad) / Math.max(values.length - 1, 1);
+  const pts = values.map((v,i) => `${(pad+i*step).toFixed(1)},${(h-pad-((v-min)/range)*(h-2*pad)).toFixed(1)}`).join(' ');
+  const area = `${pad},${h-pad} ${pts} ${pad+(values.length-1)*step},${h-pad}`;
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polygon points="${area}" fill="${color}" opacity="0.12"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
+}
+
+// ------ Status ------
+function renderStatus(s) {
+  if (!s.ready) { $('status-bar').innerHTML = '<span class="stat-val warn">warming up (seeding + training, ~45s)...</span>'; return; }
+  const serversTotal = s.servers_total || 0;
+  const serversUp = s.servers_up || 0;
+  const serversDown = s.servers_down || 0;
+  $('status-bar').innerHTML = `
+    <span class="stat"><span class="stat-label">links</span><span class="stat-val ${s.links_down?'bad':'ok'}">${s.links_up}/${s.links_up+s.links_down}</span></span>
+    <span class="stat"><span class="stat-label">servers</span><span class="stat-val ${serversDown?'bad':'ok'}">${serversUp}/${serversTotal}</span></span>
+    <span class="stat"><span class="stat-label">open</span><span class="stat-val ${s.open_incidents?'warn':'ok'}">${s.open_incidents}</span></span>
+    <span class="stat"><span class="stat-label">active</span><span class="stat-val ${s.active_injections?'warn':''}">${s.active_injections}</span></span>
+    <span class="stat"><span class="stat-label">llm</span><span class="stat-val">${s.llm_mode}</span></span>
+    <span class="stat"><span class="stat-label">ml</span><span class="stat-val">${s.ml_ready?'on':'off'}</span></span>
+    <span class="stat"><span class="stat-label">rag</span><span class="stat-val">${s.rag_size}</span></span>
+    <span class="stat"><span class="stat-label">uptime</span><span class="stat-val">${s.wall_uptime_s}s</span></span>`;
+  $('pause-btn').textContent = s.paused ? 'Resume' : 'Pause';
+}
+
+// ------ Breadcrumb / navigation ------
+function goLevel(lvl, site, leaf) {
+  view.level = lvl;
+  view.site = site || null;
+  view.leaf = leaf || null;
+  selectedNode = null; selectedLink = null;
+  $('detail-panel').style.display = 'none';
+  renderBreadcrumb();
+  renderTopo();
+}
+function renderBreadcrumb() {
+  const parts = [`<span class="crumb ${view.level==='global'?'current':''}" onclick="goLevel('global')">Global</span>`];
+  if (view.site) parts.push(`<span class="crumb-sep">&rsaquo;</span><span class="crumb ${view.level==='site'?'current':''}" onclick="goLevel('site','${view.site}')">${view.site}</span>`);
+  if (view.level === 'fabric' || view.level === 'rack') {
+    parts.push(`<span class="crumb-sep">&rsaquo;</span><span class="crumb ${view.level==='fabric'?'current':''}" onclick="goLevel('fabric','${view.site}')">fabric</span>`);
+  }
+  if (view.level === 'rack') {
+    parts.push(`<span class="crumb-sep">&rsaquo;</span><span class="crumb current">${view.leaf}</span>`);
+  }
+  $('breadcrumb').innerHTML = parts.join(' ');
+}
+
+// ------ Topology renderers ------
+async function renderTopo() {
+  const svg = $('topo');
+  svg.innerHTML = '';
+  if (view.level === 'global') {
+    $('topo-title').innerHTML = 'Topology <span class="hint">click a site to drill in</span>';
+    const d = await fetchJSON('/api/topology/global');
+    renderGlobal(svg, d);
+  } else if (view.level === 'site') {
+    $('topo-title').innerHTML = `Topology &mdash; ${view.site} <span class="hint">click "Expand fabric" to see leaf/spine</span>`;
+    const d = await fetchJSON(`/api/topology/site/${view.site}`);
+    renderSite(svg, d);
+  } else if (view.level === 'fabric') {
+    $('topo-title').innerHTML = `Topology &mdash; ${view.site} / fabric <span class="hint">click a leaf to see its servers</span>`;
+    const d = await fetchJSON(`/api/topology/fabric/${view.site}`);
+    renderFabric(svg, d);
+  } else if (view.level === 'rack') {
+    $('topo-title').innerHTML = `Rack &mdash; ${view.site} / ${view.leaf} <span class="hint">click a server for details</span>`;
+    const d = await fetchJSON(`/api/topology/rack/${view.site}/${view.leaf}`);
+    renderRack(svg, d);
+  }
+}
+
+// ---------- LEVEL 0: GLOBAL ----------
+function renderGlobal(svg, d) {
+  svg.setAttribute('viewBox', '0 0 700 400');
+  const transitY = 50, siteY = 230;
+  const transitXs = d.transits.map((_,i) => 175 + i * 350);
+  const siteXs = d.sites.map((_,i) => 120 + i * 230);
+
+  // Transit clouds
+  let html = '';
+  d.transits.forEach((t, i) => {
+    const x = transitXs[i];
+    html += `
+      <g class="node transit">
+        <rect x="${x-80}" y="${transitY-22}" width="160" height="44" rx="22"/>
+        <text x="${x}" y="${transitY-4}">${t}</text>
+        <text class="sub" x="${x}" y="${transitY+12}">transit</text>
+      </g>`;
+  });
+
+  // Sites
+  d.sites.forEach((s, i) => {
+    const x = siteXs[i];
+    const cls = stateClass(s.worst, s.links_total - s.links_up);
+    const badgeCls = s.anomaly_count ? (s.worst === 'normal' ? 'warn' : 'bad') : 'ok';
+    const badge = s.anomaly_count ? `${s.anomaly_count} alert${s.anomaly_count>1?'s':''}` : 'healthy';
+    html += `
+      <g class="node ${cls}" onclick="goLevel('site','${s.id}')">
+        <rect x="${x-80}" y="${siteY-35}" width="160" height="70" rx="8"/>
+        <text x="${x}" y="${siteY-14}">${s.id}</text>
+        <text class="sub" x="${x}" y="${siteY+2}">${s.links_up}/${s.links_total} links up</text>
+        <text class="badge ${badgeCls}" x="${x}" y="${siteY+22}">${badge}</text>
+      </g>`;
+  });
+
+  // Transit → sites (each site's edges connect to transits; show one representative per site)
+  d.sites.forEach((s, i) => {
+    const sx = siteXs[i];
+    d.transits.forEach((_, ti) => {
+      const tx = transitXs[ti];
+      html = `<path class="link" stroke-width="2" d="M ${tx} ${transitY+22} C ${tx} ${transitY+100}, ${sx} ${siteY-100}, ${sx-20+ti*40} ${siteY-35}" fill="none"/>` + html;
+    });
+  });
+
+  // WAN links between sites
+  d.wan_links.forEach(w => {
+    // find endpoints
+    const ai = d.sites.findIndex(s => s.id === w.endpoint_a);
+    const bi = d.sites.findIndex(s => s.id === w.endpoint_b);
+    if (ai < 0 || bi < 0) return;
+    const ax = siteXs[ai], bx = siteXs[bi];
+    const cls = linkClass(w);
+    const mid = (ax + bx) / 2;
+    // Curve drops below the sites for visual separation
+    html = `
+      <path class="link ${cls}" stroke-width="${linkWidth(w)}" data-link="${w.link_id}"
+            d="M ${ax} ${siteY+35} Q ${mid} ${siteY+110}, ${bx} ${siteY+35}" fill="none"/>
+      <text class="link-label ${labelCls(w)}" x="${mid}" y="${siteY+95}">${linkLabel(w)}</text>
+    ` + html;
+  });
+
+  svg.innerHTML = html;
+  // Wire link clicks
+  svg.querySelectorAll('[data-link]').forEach(el => {
+    el.addEventListener('click', () => selectLink(el.dataset.link));
+  });
+}
+
+// ---------- LEVEL 1: SITE ----------
+function renderSite(svg, d) {
+  svg.setAttribute('viewBox', '0 0 700 460');
+
+  const transitY = 30, edgeY = 130, spineY = 240, fabricY = 360;
+
+  const edges = d.edges || [];   // ["edge1", "edge2"]
+  const edgeXs = edges.map((_,i) => 200 + i * 300);
+  const spineXs = [200, 500];
+  const transitsInView = Array.from(new Set(d.edge_uplinks.map(l => l.endpoint_b)));
+  const transitXs = transitsInView.map((_,i) => 200 + i * 300);
+
+  let html = '';
+
+  // Transit peers at top
+  transitsInView.forEach((t, i) => {
+    const x = transitXs[i];
+    html += `
+      <g class="node transit">
+        <rect x="${x-70}" y="${transitY-14}" width="140" height="38" rx="19"/>
+        <text x="${x}" y="${transitY-2}">${t}</text>
+        <text class="sub" x="${x}" y="${transitY+12}">transit</text>
+      </g>`;
+  });
+
+  // Transit uplinks (edge -> transit)
+  d.edge_uplinks.forEach(l => {
+    const ei = edges.indexOf(l.endpoint_a.split('/')[1]);
+    const ti = transitsInView.indexOf(l.endpoint_b);
+    if (ei < 0 || ti < 0) return;
+    const x1 = transitXs[ti], x2 = edgeXs[ei];
+    const cls = linkClass(l);
+    html += `
+      <path class="link ${cls}" stroke-width="${linkWidth(l)}" data-link="${l.link_id}"
+            d="M ${x1} ${transitY+24} L ${x2} ${edgeY-25}" fill="none"/>
+      <text class="link-label ${labelCls(l)}" x="${(x1+x2)/2 + (ti===0?-30:30)}" y="${(transitY+edgeY)/2}">${linkLabel(l)}</text>`;
+  });
+
+  // Edge routers
+  edges.forEach((e, i) => {
+    const x = edgeXs[i];
+    html += `
+      <g class="node">
+        <rect x="${x-70}" y="${edgeY-25}" width="140" height="50" rx="6"/>
+        <text x="${x}" y="${edgeY-5}">${e}</text>
+        <text class="sub" x="${x}" y="${edgeY+12}">edge router</text>
+      </g>`;
+  });
+
+  // Edge -> spine (core) links
+  d.core_links.forEach(l => {
+    // endpoint_a is spine, endpoint_b is edge (per build_links)
+    const spineName = l.endpoint_a.split('/')[1];
+    const edgeName = l.endpoint_b.split('/')[1];
+    const si = spineName === 'spine1' ? 0 : 1;
+    const ei = edges.indexOf(edgeName);
+    if (ei < 0) return;
+    const x1 = edgeXs[ei], x2 = spineXs[si];
+    const cls = linkClass(l);
+    html += `
+      <path class="link ${cls}" stroke-width="${linkWidth(l)}" data-link="${l.link_id}"
+            d="M ${x1} ${edgeY+25} L ${x2} ${spineY-25}" fill="none"/>`;
+  });
+
+  // Spines
+  ['spine1', 'spine2'].forEach((s, i) => {
+    const x = spineXs[i];
+    html += `
+      <g class="node">
+        <rect x="${x-70}" y="${spineY-25}" width="140" height="50" rx="6"/>
+        <text x="${x}" y="${spineY-5}">${s}</text>
+        <text class="sub" x="${x}" y="${spineY+12}">spine</text>
+      </g>`;
+  });
+
+  // Fabric summary box with drill-down button
+  const f = d.fabric_summary || {};
+  const fx = 350;
+  const cls = f.anomalies ? 'anomaly' : '';
+  html += `
+    <g class="node ${cls}">
+      <rect x="${fx-180}" y="${fabricY-35}" width="360" height="70" rx="6"/>
+      <text x="${fx}" y="${fabricY-14}">leaf/spine fabric</text>
+      <text class="sub" x="${fx}" y="${fabricY+2}">${f.up || 0}/${f.total || 0} links up${f.anomalies ? ` · ${f.anomalies} anomal${f.anomalies>1?'ies':'y'}` : ''}</text>
+    </g>
+    <foreignObject x="${fx-50}" y="${fabricY+14}" width="100" height="26">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center">
+        <button class="drill-btn" onclick="goLevel('fabric','${view.site}')">Expand fabric</button>
+      </div>
+    </foreignObject>
+    <line class="link" stroke-width="2" x1="${spineXs[0]}" y1="${spineY+25}" x2="${fx-80}" y2="${fabricY-35}" stroke="var(--ok)"/>
+    <line class="link" stroke-width="2" x1="${spineXs[1]}" y1="${spineY+25}" x2="${fx+80}" y2="${fabricY-35}" stroke="var(--ok)"/>
+  `;
+
+  svg.innerHTML = html;
+  svg.querySelectorAll('[data-link]').forEach(el => {
+    el.addEventListener('click', () => selectLink(el.dataset.link));
+  });
+}
+
+// ---------- LEVEL 2: FABRIC ----------
+function renderFabric(svg, d) {
+  svg.setAttribute('viewBox', '0 0 700 380');
+  const spineY = 80, leafY = 300;
+  const spineXs = [233, 466];
+  const leafXs = [140, 280, 420, 560];
+
+  let html = '';
+
+  // Nodes: spines
+  ['spine1', 'spine2'].forEach((s, i) => {
+    const x = spineXs[i];
+    html += `
+      <g class="node">
+        <rect x="${x-60}" y="${spineY-25}" width="120" height="50" rx="6"/>
+        <text x="${x}" y="${spineY-5}">${s}</text>
+        <text class="sub" x="${x}" y="${spineY+12}">spine</text>
+      </g>`;
+  });
+
+  // Nodes: leaves — click to drill to rack
+  ['leaf1','leaf2','leaf3','leaf4'].forEach((l, i) => {
+    const x = leafXs[i];
+    html += `
+      <g class="node" style="cursor:pointer" onclick="goLevel('rack','${view.site}','${l}')">
+        <rect x="${x-55}" y="${leafY-25}" width="110" height="50" rx="6"/>
+        <text x="${x}" y="${leafY-5}">${l}</text>
+        <text class="sub" x="${x}" y="${leafY+12}">leaf — click</text>
+      </g>`;
+  });
+
+  // Links
+  const anyAnomaly = d.links.some(l => !l.link_up || l.anomaly !== 'normal');
+  d.links.forEach(l => {
+    const leaf = l.leaf, spine = l.spine;
+    const li = ['leaf1','leaf2','leaf3','leaf4'].indexOf(leaf);
+    const si = ['spine1','spine2'].indexOf(spine);
+    if (li<0 || si<0) return;
+    const x1 = spineXs[si], y1 = spineY+25;
+    const x2 = leafXs[li], y2 = leafY-25;
+    const midY = (y1+y2)/2;
+    const cls = linkClass(l);
+    const d_ = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+    const t = 0.72;
+    const baseX = x1 + (x2-x1)*t;
+    const baseY = y1 + (y2-y1)*t;
+    const nudge = si === 0 ? -24 : 24;
+    let labelText = '';
+    let labelCls2 = '';
+    if (!l.link_up) { labelText = 'DOWN'; labelCls2 = 'bad'; }
+    else if (l.anomaly !== 'normal') { labelText = l.anomaly; labelCls2 = (['ddos_syn','ddos_amp','link_down','transit_blackhole'].includes(l.anomaly)) ? 'bad' : 'warn'; }
+    else if (!anyAnomaly) { labelText = `${fmtNum(l.bytes_in_mbps)} mbps`; }
+    html += `
+      <path class="link ${cls}" stroke-width="${linkWidth(l)}" data-link="${l.link_id}" d="${d_}"/>
+      ${labelText ? `<text class="link-label ${labelCls2}" x="${(baseX+nudge).toFixed(1)}" y="${baseY.toFixed(1)}">${esc(labelText)}</text>` : ''}
+    `;
+  });
+
+  svg.innerHTML = html;
+  svg.querySelectorAll('[data-link]').forEach(el => {
+    el.addEventListener('click', () => selectLink(el.dataset.link));
+  });
+}
+
+// ---------- LEVEL 3: RACK ----------
+function renderRack(svg, d) {
+  svg.setAttribute('viewBox', '0 0 700 380');
+  let html = '';
+
+  // Leaf switch at top
+  const leafX = 350, leafY = 50;
+  const leafAnom = (d.servers || []).some(s => s.anomaly !== 'normal' || !s.reachable);
+  html += `
+    <g class="node ${leafAnom ? 'anomaly' : ''}">
+      <rect x="${leafX-80}" y="${leafY-22}" width="160" height="44" rx="6"/>
+      <text x="${leafX}" y="${leafY-4}">${d.leaf}</text>
+      <text class="sub" x="${leafX}" y="${leafY+12}">leaf switch · ${d.site}</text>
+    </g>`;
+
+  // Servers as rack units, 2-wide if only 2 servers (can scale to grid later)
+  const servers = d.servers || [];
+  const cols = Math.min(servers.length, 2);
+  const rows = Math.ceil(servers.length / cols);
+  const cardW = 280, cardH = 120, gap = 40;
+  const totalW = cols * cardW + (cols - 1) * gap;
+  const startX = (700 - totalW) / 2;
+  const startY = 150;
+
+  servers.forEach((s, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = startX + col * (cardW + gap);
+    const y = startY + row * (cardH + 20);
+
+    const vendorColors = { dell: '#0079c1', hpe: '#00b388', ibm: '#dc3744' };
+    const vcolor = vendorColors[s.vendor] || '#666';
+
+    // Line from leaf down to this server
+    html += `<line x1="${leafX}" y1="${leafY+22}" x2="${x + cardW/2}" y2="${y}" stroke="${s.reachable ? 'var(--ok)' : 'var(--bad)'}" stroke-width="2" ${s.reachable ? '' : 'stroke-dasharray="6 4"'}/>`;
+
+    // State class for border color
+    const stateCls = !s.reachable ? 'down' :
+                     (s.anomaly !== 'normal' ? 'anomaly' : '');
+
+    // Vendor stripe on the left of the card
+    html += `<rect x="${x}" y="${y}" width="5" height="${cardH}" fill="${vcolor}" rx="2"/>`;
+
+    // Main server card
+    html += `
+      <g class="node ${stateCls} server-card" style="cursor:pointer" data-server="${s.server_id}">
+        <rect x="${x+5}" y="${y}" width="${cardW-5}" height="${cardH}" rx="4" fill="var(--surface-2)"/>`;
+
+    // Header: model + OS badge
+    const osBadge = s.os_family === 'rhel' ? 'RHEL' : 'Ubuntu';
+    const osColor = s.os_family === 'rhel' ? '#ee0000' : '#e95420';
+    html += `
+        <text x="${x+18}" y="${y+22}" style="font-size:12px;font-weight:600" fill="var(--text)">${esc(s.model)}</text>
+        <rect x="${x+cardW-70}" y="${y+10}" width="58" height="18" rx="3" fill="${osColor}" opacity="0.85"/>
+        <text x="${x+cardW-41}" y="${y+19}" style="font-size:10px;font-weight:600" fill="white" text-anchor="middle" dominant-baseline="middle">${osBadge} ${esc(s.os_version)}</text>`;
+
+    // Server ID (small)
+    const sidShort = s.server_id.split('/').pop();
+    html += `<text x="${x+18}" y="${y+38}" style="font-size:10px;font-family:ui-monospace,monospace" fill="var(--text-dim)">${esc(sidShort)}</text>`;
+
+    // Anomaly indicator or healthy text
+    const statusTxt = !s.reachable ? '⚠ UNREACHABLE — kernel panic?' :
+                      (s.anomaly !== 'normal' ? `⚠ ${s.anomaly}` : '✓ healthy');
+    const statusColor = !s.reachable ? 'var(--bad)' :
+                        (s.anomaly !== 'normal' ? 'var(--warn)' : 'var(--ok)');
+    html += `<text x="${x+18}" y="${y+54}" style="font-size:11px;font-weight:600" fill="${statusColor}">${esc(statusTxt)}</text>`;
+
+    // Mini-bars: cpu / mem / disk
+    const barY = y + 68;
+    const barW = cardW - 36;
+    const metrics = [
+      { label: 'cpu', val: s.cpu_util_pct, color: s.cpu_util_pct > 85 ? 'var(--bad)' : 'var(--info)' },
+      { label: 'mem', val: s.mem_used_pct, color: s.mem_used_pct > 90 ? 'var(--bad)' : 'var(--accent)' },
+      { label: 'disk', val: s.disk_used_pct, color: s.disk_used_pct > 90 ? 'var(--bad)' : 'var(--warn)' },
+    ];
+    metrics.forEach((m, mi) => {
+      const bY = barY + mi * 14;
+      html += `
+        <text x="${x+18}" y="${bY+8}" style="font-size:10px" fill="var(--text-dim)">${m.label}</text>
+        <rect x="${x+50}" y="${bY+1}" width="${barW-30}" height="8" rx="2" fill="var(--surface-3)"/>
+        <rect x="${x+50}" y="${bY+1}" width="${(barW-30) * m.val / 100}" height="8" rx="2" fill="${m.color}"/>
+        <text x="${x+cardW-16}" y="${bY+8}" style="font-size:10px;font-family:ui-monospace,monospace" fill="var(--text)" text-anchor="end">${m.val.toFixed(0)}%</text>`;
+    });
+
+    html += `</g>`;
+  });
+
+  svg.innerHTML = html;
+  svg.querySelectorAll('[data-server]').forEach(el => {
+    el.addEventListener('click', () => selectServer(el.dataset.server));
+  });
+}
+
+function selectServer(server_id) {
+  selectedLink = server_id;
+  $('telemetry-link-select').value = server_id;  // may not match — that's ok
+  refreshServerMetrics(server_id);
+  // Show details panel
+  const panel = $('detail-panel');
+  panel.style.display = 'block';
+  $('detail-title').textContent = server_id;
+  // Fetch current server state
+  fetchJSON(`/api/servers/latest`).then(all => {
+    const r = all.find(s => s.server_id === server_id) || {};
+    $('detail-content').innerHTML = `
+      <dl>
+        <dt>vendor</dt><dd>${r.vendor || '?'}</dd>
+        <dt>os</dt><dd>${r.os_family || '?'}</dd>
+        <dt>status</dt><dd>${r.reachable ? (r.anomaly === 'normal' ? 'healthy' : r.anomaly) : 'UNREACHABLE'}</dd>
+        <dt>cpu</dt><dd>${(r.cpu_util_pct || 0).toFixed(0)}%</dd>
+        <dt>mem</dt><dd>${(r.mem_used_pct || 0).toFixed(0)}%</dd>
+        <dt>swap</dt><dd>${(r.swap_used_pct || 0).toFixed(0)}%</dd>
+        <dt>disk</dt><dd>${(r.disk_used_pct || 0).toFixed(0)}%</dd>
+        <dt>load 1m</dt><dd>${(r.load_avg_1m || 0).toFixed(2)}</dd>
+        <dt>oom 5m</dt><dd>${r.oom_kills_5min || 0}</dd>
+        <dt>nic flaps 5m</dt><dd>${r.nic_flaps_5min || 0}</dd>
+      </dl>`;
+  }).catch(e => console.error(e));
+}
+
+async function refreshServerMetrics(server_id) {
+  try {
+    const rows = await fetchJSON(`/api/servers/${encodeURIComponent(server_id)}/metrics?n=60`);
+    if (!rows.length) return;
+    const last = rows[rows.length-1];
+    const metrics = [
+      { key: 'cpu_util_pct', label: 'cpu %', color: 'var(--info)', fmt: v => v.toFixed(0)+'%' },
+      { key: 'mem_used_pct', label: 'mem %', color: 'var(--accent)', fmt: v => v.toFixed(0)+'%' },
+      { key: 'swap_used_pct', label: 'swap %', color: 'var(--warn)', fmt: v => v.toFixed(0)+'%' },
+      { key: 'disk_used_pct', label: 'disk %', color: 'var(--warn)', fmt: v => v.toFixed(0)+'%' },
+      { key: 'disk_io_wait_ms', label: 'io wait ms', color: 'var(--bad)', fmt: v => v.toFixed(0)+'ms' },
+      { key: 'nic_rx_mbps', label: 'nic rx', color: 'var(--info)', fmt: v => fmtNum(v)+'mbps' },
+      { key: 'tcp_retrans_rate', label: 'tcp retrans', color: 'var(--bad)', fmt: v => v.toFixed(2)+'%' },
+      { key: 'context_switches_per_s', label: 'ctx sw/s', color: 'var(--accent)', fmt: v => fmtNum(v) },
+    ];
+    $('metric-grid').innerHTML = metrics.map(m => {
+      const values = rows.map(r => Number(r[m.key]) || 0);
+      return `<div class="metric"><div class="mhead"><span class="mname">${m.label}</span><span class="mval">${m.fmt(last[m.key] ?? 0)}</span></div>${sparkline(values, m.color)}</div>`;
+    }).join('');
+  } catch (e) { console.error(e); }
+}
+
+// ------ Shared helpers ------
+function stateClass(worst, downCount) {
+  if (downCount > 0) return 'down';
+  if (worst === 'ddos_syn' || worst === 'ddos_amp' || worst === 'transit_blackhole' || worst === 'link_down') return 'ddos';
+  if (worst && worst !== 'normal') return 'anomaly';
+  return '';
+}
+function linkClass(l) {
+  if (!l.link_up) return 'down';
+  if (l.anomaly === 'ddos_syn' || l.anomaly === 'ddos_amp' || l.anomaly === 'transit_blackhole') return 'ddos flowing';
+  if (l.anomaly && l.anomaly !== 'normal') return 'anomaly';
+  return '';
+}
+function linkWidth(l) {
+  const mbps = Number(l.bytes_in_mbps) || 0;
+  return Math.max(1.5, Math.min(10, 1.5 + (mbps / 30000) * 6)).toFixed(1);
+}
+function linkLabel(l) {
+  if (!l.link_up) return 'DOWN';
+  if (l.anomaly && l.anomaly !== 'normal') return l.anomaly;
+  return `${fmtNum(l.bytes_in_mbps)} mbps`;
+}
+function labelCls(l) {
+  if (!l.link_up) return 'bad';
+  if (['ddos_syn','ddos_amp','transit_blackhole','link_down'].includes(l.anomaly)) return 'bad';
+  if (l.anomaly && l.anomaly !== 'normal') return 'warn';
+  return '';
+}
+
+function selectLink(id) {
+  selectedLink = id;
+  $('telemetry-link-select').value = id;
+  refreshMetrics();
+  // Show details panel
+  const link = findLinkDetail(id);
+  if (link) {
+    $('detail-panel').style.display = 'block';
+    $('detail-title').textContent = id;
+    $('detail-content').innerHTML = `
+      <dl>
+        <dt>status</dt><dd>${link.link_up ? 'up' : 'DOWN'}</dd>
+        <dt>anomaly</dt><dd>${link.anomaly || 'normal'}</dd>
+        <dt>utilization</dt><dd>${fmtNum(link.bytes_in_mbps)} mbps</dd>
+        ${link.rtt_ms !== undefined ? `<dt>rtt</dt><dd>${link.rtt_ms} ms</dd>` : ''}
+      </dl>`;
+  }
+}
+async function findLinkDetail(id) {
+  const rows = await fetchJSON('/api/links/latest');
+  return rows.find(r => r.link_id === id);
+}
+
+// ------ Control form ------
+async function loadMeta() {
+  const t = await fetchJSON('/api/topology');
+  topoData = t;
+  // Anomalies: group into optgroups for readability
+  const linkAnoms = t.link_anomalies || t.anomalies.filter(a => !(t.server_anomalies || []).includes(a));
+  const serverAnoms = t.server_anomalies || [];
+  const aHTML = [];
+  if (linkAnoms.length) {
+    aHTML.push('<optgroup label="Network">');
+    aHTML.push(...linkAnoms.map(a => `<option value="${a}">${a}</option>`));
+    aHTML.push('</optgroup>');
+  }
+  if (serverAnoms.length) {
+    aHTML.push('<optgroup label="Server">');
+    aHTML.push(...serverAnoms.map(a => `<option value="${a}">${a}</option>`));
+    aHTML.push('</optgroup>');
+  }
+  $('anomaly-select').innerHTML = aHTML.join('');
+
+  // Targets: show links by default; anomaly change switches to servers
+  const linkOptions = t.links.map(l => `<option value="${l}">${l}</option>`).join('');
+  const serverOptions = (t.servers || []).map(s => `<option value="${s}">${s}</option>`).join('');
+  $('link-select').innerHTML = linkOptions;
+  // store for switching
+  window._linkOptions = linkOptions;
+  window._serverOptions = serverOptions;
+  window._serverAnomalies = new Set(serverAnoms);
+
+  $('telemetry-link-select').innerHTML = linkOptions;
+  if (!selectedLink && t.links.length) {
+    selectedLink = t.links[0];
+    $('telemetry-link-select').value = selectedLink;
+  }
+
+  // Wire anomaly-change → target-dropdown switch
+  $('anomaly-select').addEventListener('change', () => {
+    const a = $('anomaly-select').value;
+    const isServer = window._serverAnomalies.has(a);
+    $('link-select').innerHTML = isServer ? window._serverOptions : window._linkOptions;
+    document.querySelector('label[for=link-select], .control label:nth-of-type(2)').textContent = isServer ? 'Target server' : 'Target link';
+  });
+}
+
+// ------ Telemetry ------
+const METRICS = [
+  { key: 'packets_in_pps', label: 'packets/s', color: 'var(--info)', fmt: v => fmtNum(v) },
+  { key: 'bytes_in_mbps', label: 'mbps', color: 'var(--info)', fmt: v => fmtNum(v) },
+  { key: 'avg_pkt_size_bytes', label: 'avg pkt size', color: 'var(--accent)', fmt: v => fmtNum(v)+'B' },
+  { key: 'syn_rate_pps', label: 'syn/s', color: 'var(--bad)', fmt: v => fmtNum(v) },
+  { key: 'rtt_ms', label: 'rtt (ms)', color: 'var(--warn)', fmt: v => v.toFixed(2) },
+  { key: 'packet_loss_pct', label: 'loss %', color: 'var(--bad)', fmt: v => v.toFixed(2)+'%' },
+  { key: 'queue_depth_pct', label: 'queue %', color: 'var(--warn)', fmt: v => v.toFixed(0)+'%' },
+  { key: 'bgp_updates_per_s', label: 'bgp upd/s', color: 'var(--accent)', fmt: v => fmtNum(v, 1) },
+];
+
+async function refreshMetrics() {
+  if (!selectedLink) return;
+  // Detect if this is a server_id (contains "/srv") vs link_id
+  const isServer = selectedLink.includes('/srv');
+  if (isServer) {
+    return refreshServerMetrics(selectedLink);
+  }
+  try {
+    const rows = await fetchJSON(`/api/metrics/${encodeURIComponent(selectedLink)}?n=60`);
+    if (!rows.length) { $('metric-grid').innerHTML = `<div class="empty" style="grid-column:1/-1">No data yet for ${selectedLink}</div>`; return; }
+    const last = rows[rows.length-1];
+    $('metric-grid').innerHTML = METRICS.map(m => {
+      const values = rows.map(r => Number(r[m.key]) || 0);
+      return `<div class="metric"><div class="mhead"><span class="mname">${m.label}</span><span class="mval">${m.fmt(last[m.key] ?? 0)}</span></div>${sparkline(values, m.color)}</div>`;
+    }).join('');
+  } catch (e) { console.error(e); }
+}
+
+// ------ Incidents ------
+function renderIncidents(incs) {
+  $('incident-count').textContent = incs.length ? `${incs.length} total` : '';
+  if (!incs.length) { $('incidents').innerHTML = '<div class="empty">No incidents. Inject an anomaly above.</div>'; return; }
+  $('incidents').innerHTML = incs.map(i => {
+    const d = i.diagnosis || {};
+    const analyzing = !i.diagnosis;    // diagnosis not yet written by the agent
+    const evidence = (d.evidence || []).slice(0,4).map(e => `<li>${esc(e)}</li>`).join('');
+    const actions = (i.actions || []).map(a => {
+      const cls = a.status === 'executed' ? 'executed' : 'pending_approval';
+      const text = `${a.action} \u2192 ${a.target}`;
+      if (a.status === 'pending_approval') return `<button class="action ${cls}" onclick="approve(${i.id})" title="${esc(a.detail||'')}">\u26A0 ${esc(text)}</button>`;
+      return `<span class="action ${cls}" title="${esc(a.detail||'')}">${esc(text)}</span>`;
+    }).join('');
+    const rag = (d.references_past_incidents || []).map(r => `<span class="rag-tag">${esc(r)}</span>`).join('');
+    const time = (i.detected_at||'').substring(11,19);
+    const cause = analyzing
+      ? `<div class="cause" style="color:var(--text-dim);font-style:italic">analyzing...</div>`
+      : `<div class="cause">${esc(d.root_cause||'')}</div>`;
+    return `<div class="incident ${i.resolved_at?'resolved':''}">
+      <div class="head"><div><span class="pill ${i.label}">${i.label}</span><strong>${esc(i.link_id)}</strong></div>
+      <span class="meta">${time} \u00B7 ${i.detector} \u00B7 ${i.confidence}</span></div>
+      ${cause}
+      ${evidence?`<ul>${evidence}</ul>`:''}
+      ${actions?`<div class="actions">${actions}</div>`:''}
+      ${rag?`<div class="rag-tags">${rag}</div>`:''}
+    </div>`;
+  }).join('');
+}
+async function approve(id) {
+  try { await fetchJSON(`/api/incidents/${id}/approve`, {method:'POST'}); refresh(); }
+  catch(e) { alert('approve failed: '+e.message); }
+}
+
+// ------ Injections ------
+function renderInjections(injs) {
+  $('inj-list').innerHTML = injs.map(i => {
+    const dur = i.duration_s ? ` (${i.duration_s}s)` : ' (indef)';
+    return `<span class="inj-chip">${i.anomaly} on ${i.link_id}${dur}<span class="x" onclick="clearInj('${i.id}')">\u00D7</span></span>`;
+  }).join('');
+}
+async function clearInj(id) {
+  await fetchJSON('/api/clear', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({injection_id:id})});
+  refresh();
+}
+
+$('clear-btn').onclick = async () => {
+  await fetchJSON('/api/clear', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({})});
+  refresh();
+};
+$('pause-btn').onclick = async () => {
+  const isPaused = $('pause-btn').textContent === 'Resume';
+  await fetchJSON(isPaused ? '/api/resume' : '/api/pause', {method:'POST'});
+  refresh();
+};
+$('inject-btn').onclick = async () => {
+  const body = {
+    anomaly: $('anomaly-select').value,
+    link_id: $('link-select').value,
+    severity: parseFloat($('severity').value),
+    duration_s: parseInt($('duration').value),
+  };
+  try { await fetchJSON('/api/inject', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); refresh(); }
+  catch(e) { alert('inject failed: '+e.message); }
+};
+$('severity').addEventListener('input', () => { $('severity-val').textContent = parseFloat($('severity').value).toFixed(2); });
+$('telemetry-link-select').addEventListener('change', e => { selectedLink = e.target.value; refreshMetrics(); });
+
+// ------ Refresh ------
+async function refresh() {
+  try {
+    const [s, incs, injs] = await Promise.all([
+      fetchJSON('/api/status'),
+      fetchJSON('/api/incidents?limit=20'),
+      fetchJSON('/api/injections'),
+    ]);
+    renderStatus(s);
+    renderIncidents(incs);
+    renderInjections(injs);
+    if (s.ready && !topoData.links.length) await loadMeta();
+    if (selectedLink) refreshMetrics();
+    renderTopo();
+  } catch(e) { console.error(e); }
+}
+
+(async () => {
+  await refresh();
+  try { await loadMeta(); } catch(_) {}
+  renderBreadcrumb();
+  setInterval(refresh, 2500);
+})();
+</script>
+</body>
+</html>
