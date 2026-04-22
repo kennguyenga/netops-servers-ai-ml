@@ -244,6 +244,3 @@ The `Sample` dataclass field names map cleanly to:
 - **RouteViews / RIPE RIS** — BGP updates for link-failure studies
 - **Google cluster-data / Alibaba clusterdata** — datacenter workload traces
 
-## License
-
-MIT
